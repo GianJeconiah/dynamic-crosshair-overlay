@@ -63,19 +63,6 @@ class CameraSettings:
 
 
 @dataclass
-class AimScrollSettings:
-    """Scroll the mouse wheel after the right button is released (e.g. to zoom
-    the game's camera back out to third person after aiming)."""
-
-    enabled: bool = False
-    notches: int = 1
-    direction: str = "down"  # "down" or "up"
-    min_hold_ms: int = 150  # quicker clicks are ignored
-    delay_ms: int = 30  # wait this long after the release before scrolling
-    window_title: str = "Roblox"  # only while the active window's title contains this ("" = any)
-
-
-@dataclass
 class HotkeySettings:
     enabled: bool = True
     toggle: str = "<ctrl>+<alt>+x"
@@ -87,7 +74,6 @@ class HotkeySettings:
     nudge_right: str = "<ctrl>+<shift>+<right>"
     nudge_up: str = "<ctrl>+<shift>+<up>"
     nudge_down: str = "<ctrl>+<shift>+<down>"
-    aim_scroll_toggle: str = "<ctrl>+<alt>+z"
 
     ACTIONS = (
         ("toggle", "Show / hide crosshair"),
@@ -99,7 +85,6 @@ class HotkeySettings:
         ("nudge_right", "Move crosshair right 1 px"),
         ("nudge_up", "Move crosshair up 1 px"),
         ("nudge_down", "Move crosshair down 1 px"),
-        ("aim_scroll_toggle", "Scroll after aiming on / off"),
     )
 
     def bindings(self) -> dict[str, str]:
@@ -130,7 +115,6 @@ class AppSettings:
     dynamic: DynamicSettings = field(default_factory=DynamicSettings)
     hotkeys: HotkeySettings = field(default_factory=HotkeySettings)
     camera: CameraSettings = field(default_factory=CameraSettings)
-    aim_scroll: AimScrollSettings = field(default_factory=AimScrollSettings)
     start_in_tray: bool = False
     first_close_hint_shown: bool = False
 
@@ -143,7 +127,6 @@ class AppSettings:
             "dynamic": asdict(self.dynamic),
             "hotkeys": asdict(self.hotkeys),
             "camera": asdict(self.camera),
-            "aim_scroll": asdict(self.aim_scroll),
             "start_in_tray": self.start_in_tray,
             "first_close_hint_shown": self.first_close_hint_shown,
         }
@@ -162,7 +145,6 @@ class AppSettings:
         s.dynamic = _load_dc(DynamicSettings, d.get("dynamic"))
         s.hotkeys = _load_dc(HotkeySettings, d.get("hotkeys"))
         s.camera = _load_dc(CameraSettings, d.get("camera"))
-        s.aim_scroll = _load_dc(AimScrollSettings, d.get("aim_scroll"))
         s.start_in_tray = bool(d.get("start_in_tray", False))
         s.first_close_hint_shown = bool(d.get("first_close_hint_shown", False))
         return s

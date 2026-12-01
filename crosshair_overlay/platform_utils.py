@@ -21,12 +21,6 @@ if IS_WINDOWS:  # pragma: no cover - exercised on Windows only
         ctypes.c_int, ctypes.c_int, wintypes.UINT,
     ]
     _user32.SetWindowPos.restype = wintypes.BOOL
-    _user32.GetForegroundWindow.argtypes = []
-    _user32.GetForegroundWindow.restype = wintypes.HWND
-    _user32.GetWindowTextLengthW.argtypes = [wintypes.HWND]
-    _user32.GetWindowTextLengthW.restype = ctypes.c_int
-    _user32.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
-    _user32.GetWindowTextW.restype = ctypes.c_int
 
     GWL_EXSTYLE = -20
     WS_EX_TRANSPARENT = 0x00000020
@@ -73,20 +67,3 @@ def keep_on_top(widget) -> None:
             pass
     elif not IS_MAC:
         widget.raise_()
-
-
-def foreground_window_title() -> str | None:
-    """Title of the window that has focus, or ``None`` if it cannot be known
-    on this platform (callers then do not filter by window)."""
-    if not IS_WINDOWS:
-        return None
-    try:  # pragma: no cover - Windows only
-        hwnd = _user32.GetForegroundWindow()
-        if not hwnd:
-            return ""
-        length = _user32.GetWindowTextLengthW(hwnd)
-        buf = ctypes.create_unicode_buffer(length + 1)
-        _user32.GetWindowTextW(hwnd, buf, length + 1)
-        return buf.value
-    except Exception:  # noqa: BLE001
-        return None

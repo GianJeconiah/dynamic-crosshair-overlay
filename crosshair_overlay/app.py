@@ -15,7 +15,6 @@ from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 from . import __version__
 from .camera import MODE_LABELS, MODES, CameraModeController
 from .dynamic import InputHooks, SpreadController
-from .macros import AimReleaseScroller
 from .model import Crosshair
 from .overlay import OverlayWindow
 from .presets import builtin_presets
@@ -72,10 +71,6 @@ class Controller(QObject):
         self.camera.configure(settings.camera, reset_mode=True)
         self.hooks.game_input.connect(self.camera.on_trigger)
         self.hooks.aiming.connect(self.camera.set_aiming)
-
-        self.aim_scroll = AimReleaseScroller(self)
-        self.aim_scroll.configure(settings.aim_scroll)
-        self.hooks.aiming.connect(self.aim_scroll.on_right_button)
         self._configure_hooks()
 
         self._apply_overlay()
@@ -209,18 +204,6 @@ class Controller(QObject):
         self.offsets_changed.emit()
         self.schedule_save()
 
-    def aim_scroll_settings_changed(self) -> None:
-        self.aim_scroll.configure(self.settings.aim_scroll)
-        self._configure_hooks()
-        self._rebuild_tray_menu()
-        self.schedule_save()
-
-    def set_aim_scroll_enabled(self, on: bool) -> None:
-        self.settings.aim_scroll.enabled = bool(on)
-        self.aim_scroll_settings_changed()
-        self.offsets_changed.emit()  # refresh the editor
-        self.status.emit("Scroll after aiming: " + ("ON" if on else "OFF"))
-
     def _configure_hooks(self) -> None:
         if not self._enable_hooks:
             self.hooks.stop()
@@ -228,8 +211,7 @@ class Controller(QObject):
         cam = self.settings.camera
         self.hooks.configure(self.settings.hotkeys, self.settings.dynamic,
                              triggers=self.camera.triggers(),
-                             need_aim=(cam.enabled and cam.aim_first_person)
-                             or self.settings.aim_scroll.enabled)
+                             need_aim=cam.enabled and cam.aim_first_person)
 
     def set_visible(self, visible: bool) -> None:
         visible = bool(visible)
@@ -259,8 +241,6 @@ class Controller(QObject):
             self.camera.cycle()
         elif action in NUDGES:
             self.nudge(*NUDGES[action])
-        elif action == "aim_scroll_toggle":
-            self.set_aim_scroll_enabled(not self.settings.aim_scroll.enabled)
 
     # -- persistence ------------------------------------------------------------
 
@@ -338,10 +318,6 @@ class Controller(QObject):
                 a.setChecked(mode == self.camera.mode)
                 cam_group.addAction(a)
                 a.triggered.connect(lambda _=False, md=mode: self.set_camera_mode(md))
-        scroll_action = m.addAction("Scroll after aiming")
-        scroll_action.setCheckable(True)
-        scroll_action.setChecked(self.settings.aim_scroll.enabled)
-        scroll_action.triggered.connect(self.set_aim_scroll_enabled)
         m.addSeparator()
         m.addAction("Quit", self.quit)
 

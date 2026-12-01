@@ -163,18 +163,3 @@ def test_camera_tab_edits_settings(ctl):
     assert ed.cam_left_x.isEnabled()
     ed.cam_left_x.setValue(70)
     assert ctl.camera.offset_for("third_left") == (70, 25)
-
-
-def test_aim_scroll_toggle_hotkey_and_editor(ctl):
-    ed = ctl.editor
-    assert not ctl.settings.aim_scroll.enabled
-    ctl._on_hotkey("aim_scroll_toggle")
-    assert ctl.settings.aim_scroll.enabled
-    assert ed.as_enabled.isChecked() and ed.as_notches.isEnabled()
-    ed.as_notches.setValue(3)
-    ed.as_direction.setCurrentIndex(ed.as_direction.findData("up"))
-    assert ctl.settings.aim_scroll.notches == 3
-    assert ctl.settings.aim_scroll.direction == "up"
-    assert ctl.aim_scroll.settings is ctl.settings.aim_scroll
-    ed.as_enabled.setChecked(False)
-    assert not ctl.settings.aim_scroll.enabled
