@@ -166,6 +166,35 @@ Settings live in `%APPDATA%\DynamicCrosshairOverlay` (Windows),
 `~/.config/DynamicCrosshairOverlay` (Linux). Put an empty file called
 `portable` next to the program to keep settings beside it instead.
 
+## Scroll After Aim (separate tool)
+
+`scroll_after_aim.py` is a small, separate program that has nothing to do with
+the crosshair: **when you let go of the right mouse button after holding it,
+it scrolls the mouse wheel down.** It's for games where aiming (holding
+right-click) zooms into first person and you scroll to get back to third
+person.
+
+- **Windows:** download `ScrollAfterAim-windows` from the same Actions run as
+  the crosshair (see [Getting it](#getting-it)), unzip, and run
+  `ScrollAfterAim.exe`. A small console window opens; leave it open while you
+  play and close it to stop.
+- **From source:** `pip install pynput`, then `python scroll_after_aim.py`.
+
+On first run it creates `scroll_after_aim.ini` next to itself. Open it in
+Notepad to change the settings, then restart the program:
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `notches` | `1` | how many wheel notches to scroll |
+| `direction` | `down` | `down` or `up` |
+| `min_hold_ms` | `150` | right-clicks shorter than this are ignored |
+| `delay_ms` | `30` | wait after letting go before scrolling (raise it if the game misses the scroll) |
+| `window_title` | `Roblox` | only scroll while the active window's title contains this (empty = any window) |
+| `toggle_hotkey` | `<ctrl>+<alt>+z` | pauses / resumes |
+
+This sends real mouse-wheel input to the game. Some games' rules forbid
+macros, so check yours.
+
 ## Troubleshooting
 
 - **The crosshair doesn't show in my game.** Set the game to **borderless** or
@@ -205,6 +234,7 @@ crosshair_overlay/
   app.py          app controller, tray icon, entry point
 tests/            pytest suite (runs headless)
 tools/            icon generator and PyInstaller build script
+scroll_after_aim.py   separate scroll-after-right-click tool
 ```
 
 Run the tests with:

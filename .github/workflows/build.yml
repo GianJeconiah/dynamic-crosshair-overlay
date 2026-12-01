@@ -69,9 +69,31 @@ jobs:
           path: dist/*
           if-no-files-found: error
 
+  scroll-after-aim:
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Python packages
+        run: pip install "pynput>=1.7.6" pyinstaller
+      - name: Build ScrollAfterAim.exe
+        run: >-
+          pyinstaller --noconfirm --clean --onefile --console --name ScrollAfterAim
+          --hidden-import pynput.keyboard._win32 --hidden-import pynput.mouse._win32
+          --hidden-import pynput._util.win32 --exclude-module tkinter
+          scroll_after_aim.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ScrollAfterAim-windows
+          path: dist/ScrollAfterAim.exe
+          if-no-files-found: error
+
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: build
+    needs: [build, scroll-after-aim]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
