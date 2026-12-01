@@ -7,6 +7,7 @@ import scroll_after_aim as saa
 
 def make(**cfg):
     sent, logs, title = [], [], {"value": "Roblox"}
+    cfg = {"notches": 1, **cfg}  # most tests use a single notch to keep things short
     app = saa.ScrollAfterAim(saa.Config(**cfg), scroll=sent.append,
                              window_title=lambda: title["value"], log=logs.append,
                              sleep=lambda s: None)
@@ -21,11 +22,12 @@ def click(app, hold_ms, start=100.0):
     return t
 
 
-def test_scrolls_down_once_after_a_hold():
-    app, sent, logs, _ = make()
+def test_scrolls_down_six_times_by_default():
+    assert saa.Config().notches == 6
+    app, sent, logs, _ = make(notches=saa.Config().notches)
     click(app, 400)
-    assert sent == [-1]
-    assert logs and "scrolled down 1x" in logs[-1]
+    assert sent == [-1] * 6
+    assert logs and "scrolled down 6x" in logs[-1]
 
 
 def test_quick_click_ignored():
@@ -98,7 +100,7 @@ def test_config_file_created_and_read(tmp_path):
     cfg, note = saa.load_config(path)
     assert path.exists() and "Created" in note
     assert cfg == saa.Config()
-    path.write_text(path.read_text().replace("notches = 1", "notches = 3")
+    path.write_text(path.read_text().replace("notches = 6", "notches = 3")
                     .replace("direction = down", "direction = up")
                     .replace("window_title = Roblox", "window_title ="), encoding="utf-8")
     cfg, _ = saa.load_config(path)
@@ -106,9 +108,9 @@ def test_config_file_created_and_read(tmp_path):
 
 
 @pytest.mark.parametrize("text,expected", [
-    ("[settings]\nnotches = abc\n", 1),     # garbage -> default
+    ("[settings]\nnotches = abc\n", 6),     # garbage -> default
     ("[settings]\nnotches = 99\n", 30),     # clamped
-    ("no section at all", 1),
+    ("no section at all", 6),
 ])
 def test_bad_config_values(tmp_path, text, expected):
     path = tmp_path / "s.ini"

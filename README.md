@@ -170,7 +170,7 @@ Settings live in `%APPDATA%\DynamicCrosshairOverlay` (Windows),
 
 `scroll_after_aim.py` is a small, separate program that has nothing to do with
 the crosshair: **when you let go of the right mouse button after holding it,
-it scrolls the mouse wheel down.** It's for games where aiming (holding
+it scrolls the mouse wheel down 6 notches.** It's for games where aiming (holding
 right-click) zooms into first person and you scroll to get back to third
 person.
 
@@ -185,7 +185,7 @@ Notepad to change the settings, then restart the program:
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `notches` | `1` | how many wheel notches to scroll |
+| `notches` | `6` | how many wheel notches to scroll |
 | `direction` | `down` | `down` or `up` |
 | `min_hold_ms` | `150` | right-clicks shorter than this are ignored |
 | `delay_ms` | `30` | wait after letting go before scrolling (raise it if the game misses the scroll) |

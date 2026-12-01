@@ -29,7 +29,7 @@ INI_TEMPLATE = """\
 ; Scroll After Aim settings. Edit, save, then restart the program.
 [settings]
 ; How many wheel notches to scroll after you let go of right-click (1-30).
-notches = 1
+notches = 6
 ; down or up
 direction = down
 ; Right-clicks shorter than this many milliseconds are ignored.
@@ -47,7 +47,7 @@ toggle_hotkey = <ctrl>+<alt>+z
 
 @dataclass
 class Config:
-    notches: int = 1
+    notches: int = 6
     direction: str = "down"
     min_hold_ms: int = 150
     delay_ms: int = 30
