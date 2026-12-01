@@ -170,7 +170,8 @@ Settings live in `%APPDATA%\DynamicCrosshairOverlay` (Windows),
 
 `scroll_after_aim.py` is a small, separate program that has nothing to do with
 the crosshair: **when you let go of the right mouse button after holding it,
-it scrolls the mouse wheel down 6 notches.** It's for games where aiming (holding
+it scrolls the mouse wheel down 6 notches**, and (Windows) **Shift is blocked
+while you hold right-click** so sprinting can't stop you aiming. It's for games where aiming (holding
 right-click) zooms into first person and you scroll to get back to third
 person.
 
@@ -190,10 +191,33 @@ Notepad to change the settings, then restart the program:
 | `min_hold_ms` | `150` | right-clicks shorter than this are ignored |
 | `delay_ms` | `30` | wait after letting go before scrolling (raise it if the game misses the scroll) |
 | `window_title` | `Roblox` | only scroll while the active window's title contains this (empty = any window) |
-| `toggle_hotkey` | `<ctrl>+<alt>+z` | pauses / resumes |
+| `toggle_hotkey` | `<ctrl>+<alt>+z` | pauses / resumes everything |
 
-This sends real mouse-wheel input to the game. Some games' rules forbid
-macros, so check yours.
+### Shift doesn't stop you aiming (Windows)
+
+In some games you can't aim while sprinting (holding Shift). Scroll After Aim
+fixes that: **while you hold right-click, Shift is blocked.**
+
+- Already sprinting when you right-click? Shift is let go first (the game sees
+  you stop sprinting), then your right-click goes through ~30 ms later.
+- Pressing Shift while aiming does nothing.
+- Let go of right-click while still holding Shift and it is pressed again, so
+  you keep sprinting.
+
+These settings were added to `scroll_after_aim.ini` (an older file gets them
+appended automatically, keeping your values):
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `block_shift_while_aiming` | `yes` | block Shift while right-click is held |
+| `resume_shift_after_aim` | `yes` | press Shift again after aiming if you're still holding it |
+| `shift_release_lead_ms` | `30` | gap between letting go of Shift and the right-click; raise it if aiming still sometimes fails while sprinting |
+
+Like the scroll, it only acts while the window title contains `Roblox`, and
+`Ctrl + Alt + Z` pauses everything.
+
+This sends real input to the game and changes what it receives. Some games'
+rules forbid macros, so check yours.
 
 ## Troubleshooting
 

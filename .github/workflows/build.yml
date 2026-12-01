@@ -78,13 +78,26 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install Python packages
-        run: pip install "pynput>=1.7.6" pyinstaller
+        run: pip install "pynput>=1.7.6" pyinstaller pytest
+      - name: Test (including Shift blocking on real Windows hooks)
+        run: python -m pytest -rA -p no:cacheprovider tests/test_scroll_after_aim.py tests/test_windows_hooks.py
       - name: Build ScrollAfterAim.exe
         run: >-
           pyinstaller --noconfirm --clean --onefile --console --name ScrollAfterAim
           --hidden-import pynput.keyboard._win32 --hidden-import pynput.mouse._win32
           --hidden-import pynput._util.win32 --exclude-module tkinter
           scroll_after_aim.py
+      - name: Smoke test the exe (starts and keeps running)
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath dist/ScrollAfterAim.exe -ArgumentList '--config','smoke.ini' `
+            -RedirectStandardOutput out.txt -RedirectStandardError err.txt -PassThru -NoNewWindow
+          Start-Sleep -Seconds 8
+          $alive = -not $p.HasExited
+          if ($alive) { Stop-Process -Id $p.Id -Force }
+          Get-Content out.txt, err.txt
+          if (-not $alive) { throw "ScrollAfterAim.exe exited early (exit code $($p.ExitCode))" }
+          if (-not (Select-String -Path out.txt -Pattern 'Shift is blocked' -Quiet)) { throw "Shift blocking did not start" }
       - uses: actions/upload-artifact@v4
         with:
           name: ScrollAfterAim-windows
