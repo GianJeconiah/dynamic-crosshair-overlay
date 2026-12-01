@@ -263,6 +263,108 @@ class HotkeyEdit(QPushButton):
         super().focusOutEvent(event)
 
 
+def key_event_to_game_key(event: QKeyEvent) -> str | None:
+    """A single key (no combination) as a game-control name, e.g. ``v`` or ``caps_lock``."""
+    key = event.key()
+    ctrl, meta = Qt.Key.Key_Control, Qt.Key.Key_Meta
+    if sys.platform == "darwin":
+        ctrl, meta = meta, ctrl
+    modifiers = {ctrl: "ctrl", meta: "cmd", Qt.Key.Key_Shift: "shift",
+                 Qt.Key.Key_Alt: "alt", Qt.Key.Key_AltGr: "alt"}
+    if key in modifiers:
+        return modifiers[key]
+    if Qt.Key.Key_F1 <= key <= Qt.Key.Key_F24:
+        return f"f{key - Qt.Key.Key_F1 + 1}"
+    if key in _SPECIAL_KEYS:
+        return _SPECIAL_KEYS[key].strip("<>")
+    text = QKeySequence(key).toString().lower()
+    return text if len(text) == 1 else None
+
+
+class GameKeyEdit(QPushButton):
+    """Records one game control: a key, an extra mouse button or the wheel."""
+
+    keyChanged = Signal(str)
+
+    def __init__(self, key: str = "", parent: QWidget | None = None):
+        super().__init__(parent)
+        self._key = key
+        self._recording = False
+        self.setCheckable(True)
+        self.setMinimumWidth(150)
+        self.toggled.connect(self._set_recording)
+        self._refresh()
+
+    def minimumSizeHint(self):  # noqa: N802 - let long "recording" text be cut off
+        hint = super().minimumSizeHint()
+        hint.setWidth(150)
+        return hint
+
+    def key(self) -> str:
+        return self._key
+
+    def setKey(self, key: str) -> None:  # noqa: N802
+        self._key = key
+        self._refresh()
+
+    def _refresh(self) -> None:
+        from .camera import pretty_trigger
+
+        if self._recording:
+            self.setText("Press a key / mouse button / scroll…")
+        else:
+            self.setText(pretty_trigger(self._key) or "(not set)")
+
+    def _set_recording(self, on: bool) -> None:
+        self._recording = on
+        if on:
+            self.setFocus()
+        self._refresh()
+
+    def _finish(self, key: str) -> None:
+        self._key = key
+        self.setChecked(False)
+        self.keyChanged.emit(key)
+
+    def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802
+        if not self._recording:
+            super().keyPressEvent(event)
+            return
+        if event.key() == Qt.Key.Key_Escape:
+            self.setChecked(False)
+        elif event.key() in (Qt.Key.Key_Delete, Qt.Key.Key_Backspace):
+            self._finish("")
+        else:
+            name = key_event_to_game_key(event)
+            if name:
+                self._finish(name)
+
+    def mousePressEvent(self, event) -> None:  # noqa: N802
+        if self._recording:
+            name = {
+                Qt.MouseButton.MiddleButton: "mouse_middle",
+                Qt.MouseButton.BackButton: "mouse_x1",
+                Qt.MouseButton.ForwardButton: "mouse_x2",
+            }.get(event.button())
+            if name:
+                self._finish(name)
+                return
+            if event.button() == Qt.MouseButton.RightButton:
+                return  # right button = aiming; use the dedicated checkbox
+        super().mousePressEvent(event)
+
+    def wheelEvent(self, event) -> None:  # noqa: N802
+        if self._recording and event.angleDelta().y():
+            self._finish("wheel_up" if event.angleDelta().y() > 0 else "wheel_down")
+            return
+        super().wheelEvent(event)
+
+    def focusOutEvent(self, event) -> None:  # noqa: N802
+        if self._recording:
+            self.setChecked(False)
+        super().focusOutEvent(event)
+
+
 # --------------------------------------------------------------------------
 # Preview
 # --------------------------------------------------------------------------

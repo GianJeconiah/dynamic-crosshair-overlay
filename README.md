@@ -26,6 +26,10 @@ multi-layer reticles or hand-drawn pixel art.
   lines stay sharp and arms are mirrored exactly around the centre pixel. The
   preview shows the crosshair magnified, pixel for pixel, over different
   backgrounds.
+- **Third-person aim point.** In third person many games fire from the gun
+  barrel, not the camera, so shots land beside the screen centre — and on the
+  other side when you swap shoulders. The crosshair follows the game's camera
+  (it listens for the same keys you press) and sits where your shots really go.
 - **Dynamic crosshair** (optional): it opens up while you hold the left mouse
   button or move (W A S D), then settles back. It can also hide while you aim
   with the right mouse button.
@@ -102,6 +106,33 @@ The program ends up in `dist/`.
    Click the tray icon to reopen the editor; right-click it to switch presets
    or quit.
 
+### Third-person games: put the crosshair where shots really land
+
+In first person your shots go to the exact centre of the screen. In many
+third-person games the bullet leaves the **gun barrel**, which sits beside the
+camera, so it hits to one side of the centre (and the other side after a
+shoulder swap). The **Camera** tab fixes this:
+
+![Camera tab](docs/camera.png)
+
+1. Tick **Move the crosshair for the third-person camera**.
+2. Under **Follow the game's camera controls**, click each button and press the
+   key or mouse button the *game* uses — e.g. `V` to switch first/third person,
+   `Q` to swap shoulders. If the game zooms with the mouse wheel, set
+   *Go to first person* = wheel up and *Go to third person* = wheel down. Tick
+   **Right mouse held = first person** if aiming down sights is first person.
+3. Line it up: in the game, go to third person, shoot a wall, and press
+   `Ctrl + Shift + arrow keys` to move the crosshair onto the bullet holes
+   (1 px per press, saved automatically for that camera mode). The other
+   shoulder is mirrored for you.
+
+If the crosshair ever gets out of step with the game (for example after
+respawning), press `Ctrl + Alt + C` to step through the modes, pick the mode
+in the tray menu, or click it in the Camera tab.
+
+Note: the gap between the centre and where shots land gets smaller the farther
+away the target is, so line it up at the distance you usually fight at.
+
 ### Default hotkeys
 
 | Action | Keys |
@@ -110,6 +141,8 @@ The program ends up in `dist/`.
 | Next preset | `Ctrl + Alt + N` |
 | Previous preset | `Ctrl + Alt + B` |
 | Open the editor | `Ctrl + Alt + O` |
+| Next camera mode | `Ctrl + Alt + C` |
+| Move crosshair 1 px (calibrate) | `Ctrl + Shift + ← → ↑ ↓` |
 
 Change them in the **Hotkeys** tab: click a button and press the new combination.
 
@@ -150,8 +183,11 @@ Settings live in `%APPDATA%\DynamicCrosshairOverlay` (Windows),
 - **Anti-cheat / game rules.** The overlay is an ordinary transparent window.
   It doesn't touch the game's memory or files. Even so, some competitive games
   or tournaments don't allow crosshair overlays, so check the rules for yours.
-  The dynamic mode and hotkeys only listen for key and mouse button presses;
-  nothing is recorded or sent anywhere.
+  The dynamic mode, camera following and hotkeys only listen for key and mouse
+  button presses; nothing is recorded or sent anywhere.
+- **The crosshair switched camera mode when the game didn't** (or the other
+  way round), e.g. because you typed the key in chat. Press `Ctrl + Alt + C`
+  until it matches again.
 
 ## Project layout
 
@@ -162,7 +198,8 @@ crosshair_overlay/
   overlay.py      transparent click-through always-on-top window
   editor.py       editor window
   widgets.py      preview, pixel-art editor, colour/hotkey pickers
-  dynamic.py      global hotkeys and the dynamic spread animation
+  dynamic.py      global hotkeys, input listening, dynamic spread animation
+  camera.py       third-person camera modes and their aim-point offsets
   presets.py      built-in presets
   settings.py     settings and presets saved as JSON
   app.py          app controller, tray icon, entry point

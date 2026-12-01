@@ -13,6 +13,7 @@ from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
 from . import __version__
+from .camera import MODE_LABELS, MODES, CameraModeController
 from .dynamic import InputHooks, SpreadController
 from .model import Crosshair
 from .overlay import OverlayWindow
@@ -21,6 +22,7 @@ from .render import render_icon_image
 from .settings import APP_NAME, AppSettings, SettingsStore
 
 INSTANCE_KEY = f"{APP_NAME}-single-instance"
+NUDGES = {"nudge_left": (-1, 0), "nudge_right": (1, 0), "nudge_up": (0, -1), "nudge_down": (0, 1)}
 
 
 class Controller(QObject):
@@ -30,6 +32,7 @@ class Controller(QObject):
     visibility_changed = Signal(bool)
     presets_changed = Signal()
     status = Signal(str)
+    offsets_changed = Signal()  # overlay / camera offsets changed outside the editor
 
     def __init__(self, store: SettingsStore, settings: AppSettings, enable_hooks: bool = True):
         super().__init__()
@@ -38,6 +41,7 @@ class Controller(QObject):
         self._builtins = builtin_presets()
         self._enable_hooks = enable_hooks
         self._quitting = False
+        self.tray: QSystemTrayIcon | None = None
 
         self._save_timer = QTimer(self)
         self._save_timer.setSingleShot(True)
@@ -60,6 +64,13 @@ class Controller(QObject):
         self.hooks.firing.connect(self.spread.set_firing)
         self.hooks.moving.connect(self.spread.set_moving)
         self.hooks.aiming.connect(self.spread.set_aiming)
+
+        self.camera = CameraModeController(self)
+        self.camera.offset_changed.connect(self.overlay.set_mode_offset)
+        self.camera.mode_changed.connect(self._camera_mode_changed)
+        self.camera.configure(settings.camera, reset_mode=True)
+        self.hooks.game_input.connect(self.camera.on_trigger)
+        self.hooks.aiming.connect(self.camera.set_aiming)
         self._configure_hooks()
 
         self._apply_overlay()
@@ -67,7 +78,6 @@ class Controller(QObject):
         from .editor import EditorWindow  # local import keeps start-up lean
 
         self.editor = EditorWindow(self)
-        self.tray: QSystemTrayIcon | None = None
         self._setup_tray()
 
     # -- presets ------------------------------------------------------------
@@ -163,11 +173,45 @@ class Controller(QObject):
         self._configure_hooks()
         self.schedule_save()
 
+    def camera_settings_changed(self) -> None:
+        self.camera.configure(self.settings.camera)
+        self._configure_hooks()
+        self._rebuild_tray_menu()
+        self.schedule_save()
+
+    def _camera_mode_changed(self, mode: str) -> None:
+        if self.settings.camera.enabled:
+            self.status.emit(f"Camera: {MODE_LABELS[mode]}")
+        self._rebuild_tray_menu()
+        self.schedule_save()  # remembers the mode for next time
+
+    def set_camera_mode(self, mode: str) -> None:
+        self.camera.set_mode(mode)
+
+    def nudge(self, dx: int, dy: int) -> None:
+        """Move the crosshair 1 px. In a third-person mode this calibrates
+        that mode's aim point; otherwise it moves the whole overlay."""
+        if self.camera.nudge(dx, dy):
+            x, y = self.camera.offset()
+            self.status.emit(f"{MODE_LABELS[self.camera.effective_mode]} aim point: "
+                             f"{x:+d}, {y:+d} px from the centre")
+        else:
+            o = self.settings.overlay
+            o.offset_x += dx
+            o.offset_y += dy
+            self._apply_overlay()
+            self.status.emit(f"Crosshair position: {o.offset_x:+d}, {o.offset_y:+d} px")
+        self.offsets_changed.emit()
+        self.schedule_save()
+
     def _configure_hooks(self) -> None:
         if not self._enable_hooks:
             self.hooks.stop()
             return
-        self.hooks.configure(self.settings.hotkeys, self.settings.dynamic)
+        cam = self.settings.camera
+        self.hooks.configure(self.settings.hotkeys, self.settings.dynamic,
+                             triggers=self.camera.triggers(),
+                             need_aim=cam.enabled and cam.aim_first_person)
 
     def set_visible(self, visible: bool) -> None:
         visible = bool(visible)
@@ -193,6 +237,10 @@ class Controller(QObject):
             self.cycle_preset(-1)
         elif action == "editor":
             self.show_editor()
+        elif action == "camera_cycle":
+            self.camera.cycle()
+        elif action in NUDGES:
+            self.nudge(*NUDGES[action])
 
     # -- persistence ------------------------------------------------------------
 
@@ -261,6 +309,15 @@ class Controller(QObject):
             a.setChecked(name == current)
             group.addAction(a)
             a.triggered.connect(lambda _=False, n=name: self.load_preset(n))
+        if self.settings.camera.enabled:
+            cam = m.addMenu("Camera mode")
+            cam_group = QActionGroup(cam)
+            for mode in MODES:
+                a = cam.addAction(MODE_LABELS[mode])
+                a.setCheckable(True)
+                a.setChecked(mode == self.camera.mode)
+                cam_group.addAction(a)
+                a.triggered.connect(lambda _=False, md=mode: self.set_camera_mode(md))
         m.addSeparator()
         m.addAction("Quit", self.quit)
 

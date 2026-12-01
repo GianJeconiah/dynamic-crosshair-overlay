@@ -79,6 +79,7 @@ class OverlayWindow(QWidget):
         self._max_spread = 0.0
         self._spread = 0.0
         self._suppressed = False  # e.g. hidden while aiming down sights
+        self._mode_offset = (0, 0)  # extra offset for third-person camera modes
         self._geometry: OverlayGeometry | None = None
         self._image = QImage()
 
@@ -106,6 +107,12 @@ class OverlayWindow(QWidget):
             return
         self._spread = spread
         self._rerender()
+
+    def set_mode_offset(self, dx: int, dy: int) -> None:
+        """Extra shift (physical pixels) on top of the configured offset."""
+        if (dx, dy) != self._mode_offset:
+            self._mode_offset = (int(dx), int(dy))
+            self._relayout()
 
     def set_suppressed(self, suppressed: bool) -> None:
         if suppressed != self._suppressed:
@@ -151,7 +158,8 @@ class OverlayWindow(QWidget):
         )
         geo = compute_geometry(
             screen.geometry(), screen.devicePixelRatio(), extent,
-            self._settings.offset_x, self._settings.offset_y,
+            self._settings.offset_x + self._mode_offset[0],
+            self._settings.offset_y + self._mode_offset[1],
         )
         self._geometry = geo
         if self.screen() is not screen:

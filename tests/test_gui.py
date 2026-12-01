@@ -114,3 +114,52 @@ def test_hotkey_capture(qapp):
     ev = QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Control, Qt.KeyboardModifier.ControlModifier)
     assert widgets.key_event_to_hotkey(ev) is None
     assert widgets.pretty_hotkey("<ctrl>+<alt>+x") == "Ctrl + Alt + X"
+
+
+def test_camera_mode_moves_overlay(ctl):
+    base = ctl.overlay.geometry_info
+    cam = ctl.settings.camera
+    cam.enabled = True
+    cam.right_x, cam.right_y = -45, 25
+    ctl.camera_settings_changed()
+    ctl.set_camera_mode("third_right")
+    moved = ctl.overlay.geometry_info
+    # The crosshair centre (window position + origin) moved by exactly the offset.
+    dx = (moved.window.x() * moved.dpr + moved.origin.x()) - (base.window.x() * base.dpr + base.origin.x())
+    dy = (moved.window.y() * moved.dpr + moved.origin.y()) - (base.window.y() * base.dpr + base.origin.y())
+    assert (dx, dy) == (-45, 25)
+    ctl.set_camera_mode("third_left")
+    assert ctl.camera.offset() == (45, 25)
+    assert ctl.editor.cam_mode_buttons["third_left"].isChecked()
+    ctl.set_camera_mode("first")
+    assert ctl.overlay.geometry_info == base
+
+
+def test_nudge_hotkeys_calibrate_and_update_editor(ctl):
+    cam = ctl.settings.camera
+    cam.enabled = True
+    cam.right_x, cam.right_y = -45, 25
+    ctl.camera_settings_changed()
+    ctl.set_camera_mode("third_right")
+    ctl._on_hotkey("nudge_left")
+    ctl._on_hotkey("nudge_down")
+    assert (cam.right_x, cam.right_y) == (-46, 26)
+    assert ctl.editor.cam_right_x.value() == -46
+    ctl.set_camera_mode("first")  # in first person the whole overlay moves
+    ctl._on_hotkey("nudge_right")
+    assert ctl.settings.overlay.offset_x == 1
+    assert ctl.editor.off_x.value() == 1
+    ctl._on_hotkey("camera_cycle")
+    assert ctl.camera.mode == "third_right"
+
+
+def test_camera_tab_edits_settings(ctl):
+    ed = ctl.editor
+    ed.cam_enabled.setChecked(True)
+    ed.cam_right_x.setValue(-60)
+    assert ctl.settings.camera.enabled and ctl.settings.camera.right_x == -60
+    assert ed.cam_left_x.value() == 60 and not ed.cam_left_x.isEnabled()
+    ed.cam_mirror.setChecked(False)
+    assert ed.cam_left_x.isEnabled()
+    ed.cam_left_x.setValue(70)
+    assert ctl.camera.offset_for("third_left") == (70, 25)

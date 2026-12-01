@@ -38,20 +38,57 @@ class DynamicSettings:
 
 
 @dataclass
+class CameraSettings:
+    """Third-person support: in many games the bullet leaves the gun barrel,
+    not the camera, so in third person it lands beside the screen centre.
+
+    Offsets are in screen pixels relative to the centre (plus the overlay's
+    own offset). "Right" is the view with the camera over the character's
+    right shoulder, i.e. the character on the LEFT of the screen.
+    """
+
+    enabled: bool = False
+    right_x: int = -45
+    right_y: int = 25
+    mirror_left: bool = True  # left-shoulder offset = right-shoulder offset mirrored
+    left_x: int = 45
+    left_y: int = 25
+    # Game controls the overlay follows (see camera.py for the name format).
+    key_toggle_view: str = ""
+    key_swap_shoulder: str = ""
+    key_first: str = ""
+    key_third: str = ""
+    aim_first_person: bool = False  # right mouse held = aiming down sights = first person
+    start_mode: str = "third_right"
+
+
+@dataclass
 class HotkeySettings:
     enabled: bool = True
     toggle: str = "<ctrl>+<alt>+x"
     next_preset: str = "<ctrl>+<alt>+n"
     prev_preset: str = "<ctrl>+<alt>+b"
     editor: str = "<ctrl>+<alt>+o"
+    camera_cycle: str = "<ctrl>+<alt>+c"
+    nudge_left: str = "<ctrl>+<shift>+<left>"
+    nudge_right: str = "<ctrl>+<shift>+<right>"
+    nudge_up: str = "<ctrl>+<shift>+<up>"
+    nudge_down: str = "<ctrl>+<shift>+<down>"
+
+    ACTIONS = (
+        ("toggle", "Show / hide crosshair"),
+        ("next_preset", "Next preset"),
+        ("prev_preset", "Previous preset"),
+        ("editor", "Open the editor"),
+        ("camera_cycle", "Next camera mode"),
+        ("nudge_left", "Move crosshair left 1 px"),
+        ("nudge_right", "Move crosshair right 1 px"),
+        ("nudge_up", "Move crosshair up 1 px"),
+        ("nudge_down", "Move crosshair down 1 px"),
+    )
 
     def bindings(self) -> dict[str, str]:
-        return {
-            "toggle": self.toggle,
-            "next_preset": self.next_preset,
-            "prev_preset": self.prev_preset,
-            "editor": self.editor,
-        }
+        return {key: getattr(self, key) for key, _ in self.ACTIONS}
 
 
 def _load_dc(cls, data: Any):
@@ -77,6 +114,7 @@ class AppSettings:
     overlay: OverlaySettings = field(default_factory=OverlaySettings)
     dynamic: DynamicSettings = field(default_factory=DynamicSettings)
     hotkeys: HotkeySettings = field(default_factory=HotkeySettings)
+    camera: CameraSettings = field(default_factory=CameraSettings)
     start_in_tray: bool = False
     first_close_hint_shown: bool = False
 
@@ -88,6 +126,7 @@ class AppSettings:
             "overlay": asdict(self.overlay),
             "dynamic": asdict(self.dynamic),
             "hotkeys": asdict(self.hotkeys),
+            "camera": asdict(self.camera),
             "start_in_tray": self.start_in_tray,
             "first_close_hint_shown": self.first_close_hint_shown,
         }
@@ -105,6 +144,7 @@ class AppSettings:
         s.overlay = _load_dc(OverlaySettings, d.get("overlay"))
         s.dynamic = _load_dc(DynamicSettings, d.get("dynamic"))
         s.hotkeys = _load_dc(HotkeySettings, d.get("hotkeys"))
+        s.camera = _load_dc(CameraSettings, d.get("camera"))
         s.start_in_tray = bool(d.get("start_in_tray", False))
         s.first_close_hint_shown = bool(d.get("first_close_hint_shown", False))
         return s

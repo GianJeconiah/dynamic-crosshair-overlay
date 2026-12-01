@@ -7,8 +7,11 @@ Nothing that is typed or clicked is stored or logged.
 
 from __future__ import annotations
 
+import time
+
 from PySide6.QtCore import QElapsedTimer, QObject, Qt, QTimer, Signal
 
+from .camera import MOUSE_TRIGGERS
 from .settings import DynamicSettings, HotkeySettings
 
 
@@ -38,14 +41,34 @@ def validate_hotkey(combo: str) -> str | None:
     return None
 
 
-def _key_name(key) -> str:
+def key_name(key) -> str:
+    """Normalised name of a pynput key (see :mod:`crosshair_overlay.camera`)."""
     from pynput import keyboard
 
+    from .camera import normalize_trigger
+
     if isinstance(key, keyboard.KeyCode):
-        if key.char:
+        if key.char and key.char.isprintable():
             return key.char.lower()
-        return f"vk{key.vk}" if key.vk is not None else ""
-    return getattr(key, "name", "") or ""
+        vk = key.vk
+        # With Ctrl held some platforms report a control character instead of
+        # the letter; fall back to the virtual key code for letters / digits.
+        if vk is not None and (0x30 <= vk <= 0x39 or 0x41 <= vk <= 0x5A or 0x61 <= vk <= 0x7A):
+            return chr(vk).lower()
+        return f"vk{vk}" if vk is not None else ""
+    return normalize_trigger(getattr(key, "name", "") or "")
+
+
+def mouse_button_name(button) -> str:
+    name = getattr(button, "name", "") or ""
+    return {
+        "middle": "mouse_middle",
+        "x1": "mouse_x1", "button8": "mouse_x1",
+        "x2": "mouse_x2", "button9": "mouse_x2",
+    }.get(name, "")
+
+
+WHEEL_DEBOUNCE_MS = 250  # one wheel "flick" sends several notches
 
 
 class InputHooks(QObject):
@@ -55,6 +78,7 @@ class InputHooks(QObject):
     firing = Signal(bool)
     aiming = Signal(bool)
     moving = Signal(bool)
+    game_input = Signal(str)  # a game control the camera tracker listens for
 
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
@@ -63,14 +87,21 @@ class InputHooks(QObject):
         self._hotkeys: list = []
         self._move_keys: set[str] = set()
         self._held_move: set[str] = set()
+        self._triggers: set[str] = set()
+        self._held_triggers: set[str] = set()
+        self._last_wheel: dict[str, float] = {}
         self.errors: list[str] = []
 
-    def configure(self, hotkeys: HotkeySettings, dynamic: DynamicSettings) -> None:
+    def configure(self, hotkeys: HotkeySettings, dynamic: DynamicSettings,
+                  triggers: set[str] | None = None, need_aim: bool = False) -> None:
+        """(Re)start listeners for ``hotkeys``, the dynamic spread and the
+        camera-tracking ``triggers`` (``need_aim``: report the right button)."""
         self.stop()
         self.errors = []
+        triggers = set(triggers or ())
         ok, reason = pynput_status()
         if not ok:
-            if hotkeys.enabled or dynamic.enabled:
+            if hotkeys.enabled or dynamic.enabled or triggers or need_aim:
                 self.errors.append(f"Global input is unavailable: {reason}")
             return
         from pynput import keyboard, mouse
@@ -96,15 +127,24 @@ class InputHooks(QObject):
                 k.strip().lower() for k in dynamic.movement_keys.split(",") if k.strip()
             }
         self._held_move = set()
+        self._triggers = triggers
+        self._held_triggers = set()
+        self._last_wheel = {}
+        key_triggers = {t for t in triggers if t not in MOUSE_TRIGGERS}
+        mouse_triggers = triggers & set(MOUSE_TRIGGERS)
 
-        if self._hotkeys or self._move_keys:
+        if self._hotkeys or self._move_keys or key_triggers:
             listener = keyboard.Listener(on_press=self._on_press, on_release=self._on_release)
             listener.daemon = True
             self._kb = listener
             listener.start()
 
-        if dynamic.enabled and (dynamic.fire_spread > 0 or dynamic.hide_while_aiming):
-            ml = mouse.Listener(on_click=self._on_click)
+        want_mouse = (
+            (dynamic.enabled and (dynamic.fire_spread > 0 or dynamic.hide_while_aiming))
+            or need_aim or bool(mouse_triggers)
+        )
+        if want_mouse:
+            ml = mouse.Listener(on_click=self._on_click, on_scroll=self._on_scroll)
             ml.daemon = True
             self._mouse = ml
             ml.start()
@@ -120,6 +160,12 @@ class InputHooks(QObject):
 
     # -- listener callbacks (pynput threads) ------------------------------
 
+    def _trigger_down(self, name: str) -> None:
+        # Holding a key auto-repeats the press event; only the first counts.
+        if name in self._triggers and name not in self._held_triggers:
+            self._held_triggers.add(name)
+            self.game_input.emit(name)
+
     def _on_press(self, key) -> None:
         kb = self._kb
         if kb is None:
@@ -127,7 +173,8 @@ class InputHooks(QObject):
         canonical = kb.canonical(key)
         for hk in self._hotkeys:
             hk.press(canonical)
-        name = _key_name(key)
+        name = key_name(key)
+        self._trigger_down(name)
         if name in self._move_keys and name not in self._held_move:
             was_moving = bool(self._held_move)
             self._held_move.add(name)
@@ -141,7 +188,8 @@ class InputHooks(QObject):
         canonical = kb.canonical(key)
         for hk in self._hotkeys:
             hk.release(canonical)
-        name = _key_name(key)
+        name = key_name(key)
+        self._held_triggers.discard(name)
         if name in self._held_move:
             self._held_move.discard(name)
             if not self._held_move:
@@ -154,6 +202,27 @@ class InputHooks(QObject):
             self.firing.emit(bool(pressed))
         elif button == mouse.Button.right:
             self.aiming.emit(bool(pressed))
+        else:
+            name = mouse_button_name(button)
+            if not name:
+                return
+            if pressed:
+                self._trigger_down(name)
+            else:
+                self._held_triggers.discard(name)
+
+    def _on_scroll(self, x, y, dx, dy) -> None:
+        if not dy:
+            return
+        name = "wheel_up" if dy > 0 else "wheel_down"
+        if name not in self._triggers:
+            return
+        now = time.monotonic()
+        if now - self._last_wheel.get(name, -1e9) < WHEEL_DEBOUNCE_MS / 1000.0:
+            self._last_wheel[name] = now
+            return
+        self._last_wheel[name] = now
+        self.game_input.emit(name)
 
 
 class SpreadController(QObject):

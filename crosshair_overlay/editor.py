@@ -10,6 +10,7 @@ from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QSignalBlocker, QSize
 from PySide6.QtGui import QAction, QGuiApplication, QImage, QKeySequence
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QButtonGroup,
     QCheckBox,
     QComboBox,
     QFileDialog,
@@ -26,6 +27,7 @@ from PySide6.QtWidgets import (
     QMenu,
     QMessageBox,
     QPushButton,
+    QRadioButton,
     QScrollArea,
     QSlider,
     QSpinBox,
@@ -36,17 +38,21 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from .camera import MODE_LABELS, MODES
 from .dynamic import pynput_status, validate_hotkey
 from .model import LAYER_TYPES, Crosshair, Layer, layer_params
 from .widgets import (
     BACKGROUNDS,
     ColorButton,
+    GameKeyEdit,
     HotkeyEdit,
     PixelEditorDialog,
     PreviewWidget,
     ValueEdit,
     layer_thumbnail,
+    pretty_hotkey,
 )
+from .settings import HotkeySettings
 
 if TYPE_CHECKING:
     from .app import Controller
@@ -279,6 +285,7 @@ class EditorWindow(QMainWindow):
         self.tabs = QTabWidget()
         self.tabs.addTab(self._build_crosshair_tab(), "Crosshair")
         self.tabs.addTab(self._build_overlay_tab(), "Position")
+        self.tabs.addTab(self._build_camera_tab(), "Camera")
         self.tabs.addTab(self._build_dynamic_tab(), "Dynamic")
         self.tabs.addTab(self._build_hotkeys_tab(), "Hotkeys")
         self.tabs.setMinimumWidth(440)
@@ -300,6 +307,8 @@ class EditorWindow(QMainWindow):
         ctl.visibility_changed.connect(self._sync_visible)
         ctl.presets_changed.connect(self._refresh_presets)
         ctl.status.connect(self.show_status)
+        ctl.offsets_changed.connect(self._offsets_changed_elsewhere)
+        ctl.camera.mode_changed.connect(self._sync_camera_mode)
         ctl.spread.spread_changed.connect(self._update_preview_spread)
 
         self.load_from_settings()
@@ -495,6 +504,7 @@ class EditorWindow(QMainWindow):
         self._load_overlay_controls()
         self._load_dynamic_controls()
         self._load_hotkey_controls()
+        self._load_camera_controls()
 
     def _refresh_presets(self) -> None:
         combo = self.preset_combo
@@ -949,6 +959,189 @@ class EditorWindow(QMainWindow):
         self._show_hook_status()
 
     # ------------------------------------------------------------------
+    # Camera tab (third-person aim point)
+    # ------------------------------------------------------------------
+
+    def _build_camera_tab(self) -> QWidget:
+        inner = QWidget()
+        lay = QVBoxLayout(inner)
+        lay.addWidget(_hint(
+            "In first person your shots go to the middle of the screen. In third person many "
+            "games fire from the gun barrel instead, so shots land beside the centre — and on "
+            "the other side when the camera swaps shoulders. Set where they land, and the "
+            "crosshair moves there whenever the game's camera changes."))
+        self.cam_enabled = QCheckBox("Move the crosshair for the third-person camera")
+        self.cam_enabled.toggled.connect(self._camera_changed)
+        lay.addWidget(self.cam_enabled)
+
+        mbox = QGroupBox("Camera mode right now")
+        mlay = QVBoxLayout(mbox)
+        self.cam_mode_group = QButtonGroup(mbox)
+        self.cam_mode_buttons: dict[str, QRadioButton] = {}
+        for mode in MODES:
+            rb = QRadioButton(MODE_LABELS[mode])
+            self.cam_mode_group.addButton(rb)
+            rb.clicked.connect(lambda _=False, m=mode: self.ctl.set_camera_mode(m))
+            self.cam_mode_buttons[mode] = rb
+            mlay.addWidget(rb)
+        self.cam_cycle_hint = _hint("")
+        mlay.addWidget(self.cam_cycle_hint)
+        lay.addWidget(mbox)
+
+        abox = QGroupBox("Where third-person shots land (pixels from the centre)")
+        aform = QFormLayout(abox)
+
+        def spin_pair() -> tuple[QSpinBox, QSpinBox, QWidget]:
+            row = QWidget()
+            rl = QHBoxLayout(row)
+            rl.setContentsMargins(0, 0, 0, 0)
+            boxes = []
+            for axis in ("X", "Y"):
+                sb = QSpinBox()
+                sb.setRange(-2000, 2000)
+                sb.setSuffix(" px")
+                sb.valueChanged.connect(self._camera_changed)
+                rl.addWidget(QLabel(axis))
+                rl.addWidget(sb, 1)
+                boxes.append(sb)
+            return boxes[0], boxes[1], row
+
+        self.cam_right_x, self.cam_right_y, row = spin_pair()
+        aform.addRow("Character on the left", row)
+        self.cam_mirror = QCheckBox("Character on the right is the mirror image")
+        self.cam_mirror.toggled.connect(self._camera_changed)
+        aform.addRow(self.cam_mirror)
+        self.cam_left_x, self.cam_left_y, row = spin_pair()
+        aform.addRow("Character on the right", row)
+        aform.addRow(_hint("X: negative = left of centre. Y: positive = below centre."))
+        lay.addWidget(abox)
+
+        kbox = QGroupBox("Follow the game's camera controls")
+        kform = QFormLayout(kbox)
+        kform.addRow(_hint("Set these to the same keys or mouse buttons you use in the game. "
+                           "Leave any you don't need on “(not set)”."))
+        self.cam_keys: dict[str, GameKeyEdit] = {}
+        for attr, label in (("key_toggle_view", "Switch first / third person"),
+                            ("key_swap_shoulder", "Swap shoulder"),
+                            ("key_first", "Go to first person"),
+                            ("key_third", "Go to third person")):
+            e = GameKeyEdit()
+            e.keyChanged.connect(self._camera_changed)
+            self.cam_keys[attr] = e
+            kform.addRow(label, e)
+        self.cam_aim = QCheckBox("Right mouse held (aiming) = first person")
+        self.cam_aim.setToolTip("While you hold the right mouse button the crosshair goes to "
+                                "the centre, for games where aiming switches to first person")
+        self.cam_aim.toggled.connect(self._camera_changed)
+        kform.addRow(self.cam_aim)
+        kform.addRow(_hint("If the game zooms with the mouse wheel, use “Mouse wheel up” for "
+                           "“Go to first person” and “Mouse wheel down” for “Go to third "
+                           "person”."))
+        lay.addWidget(kbox)
+
+        self.cam_howto = _hint("")
+        lay.addWidget(self.cam_howto)
+        self.cam_status = _hint("")
+        lay.addWidget(self.cam_status)
+        lay.addStretch(1)
+
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.setWidget(inner)
+        return scroll
+
+    def _nudge_keys_text(self) -> str:
+        """``Ctrl + Shift + arrow keys`` when the four nudge keys share modifiers."""
+        h = self.ctl.settings.hotkeys
+        keys = [getattr(h, k) for k in ("nudge_left", "nudge_right", "nudge_up", "nudge_down")]
+        if not all(keys):
+            return ""
+        heads = {k.rsplit("+", 1)[0] if "+" in k else "" for k in keys}
+        tails = [k.rsplit("+", 1)[-1] for k in keys]
+        if len(heads) == 1 and tails == ["<left>", "<right>", "<up>", "<down>"]:
+            head = heads.pop()
+            return (pretty_hotkey(head) + " + " if head else "") + "arrow keys"
+        return " / ".join(pretty_hotkey(k) for k in keys)
+
+    def _load_camera_controls(self) -> None:
+        c = self.ctl.settings.camera
+        was_loading = self._loading
+        self._loading = True
+        widgets = [self.cam_enabled, self.cam_mirror, self.cam_aim, self.cam_right_x,
+                   self.cam_right_y, self.cam_left_x, self.cam_left_y, *self.cam_keys.values()]
+        blockers = [QSignalBlocker(w) for w in widgets]
+        try:
+            self.cam_enabled.setChecked(c.enabled)
+            self.cam_mirror.setChecked(c.mirror_left)
+            self.cam_aim.setChecked(c.aim_first_person)
+            self.cam_right_x.setValue(c.right_x)
+            self.cam_right_y.setValue(c.right_y)
+            lx, ly = (-c.right_x, c.right_y) if c.mirror_left else (c.left_x, c.left_y)
+            self.cam_left_x.setValue(lx)
+            self.cam_left_y.setValue(ly)
+            for attr, edit in self.cam_keys.items():
+                edit.setKey(getattr(c, attr))
+        finally:
+            for b in blockers:
+                b.unblock()
+            self._loading = was_loading
+        self.cam_left_x.setEnabled(not c.mirror_left)
+        self.cam_left_y.setEnabled(not c.mirror_left)
+        self._sync_camera_mode()
+        h = self.ctl.settings.hotkeys
+        arrows = self._nudge_keys_text()
+        cycle = pretty_hotkey(h.camera_cycle)
+        self.cam_cycle_hint.setText(
+            "If the crosshair gets out of step with the game, click the right mode here"
+            + (f" or press {cycle}." if cycle and h.enabled else "."))
+        self.cam_howto.setText(
+            "<b>How to line it up</b><ol style='margin-left:-20px'>"
+            "<li>In the game, go to third person and shoot a wall at the distance you usually "
+            "fight at.</li>"
+            + (f"<li>Press <b>{arrows}</b> to move the crosshair onto the bullet holes, 1 px "
+               "per press. It is saved for that camera mode.</li>" if arrows and h.enabled else
+               "<li>Change X / Y above until the crosshair sits on the bullet holes.</li>")
+            + "<li>Swap shoulders and check the other side (already done if it's a mirror "
+            "image).</li></ol>"
+            "The gap between the centre and where shots land gets smaller the farther away "
+            "the target is, so line it up at your usual fighting distance.")
+
+    def _camera_changed(self, *_: Any) -> None:
+        if self._loading:
+            return
+        c = self.ctl.settings.camera
+        c.enabled = self.cam_enabled.isChecked()
+        c.aim_first_person = self.cam_aim.isChecked()
+        c.right_x = self.cam_right_x.value()
+        c.right_y = self.cam_right_y.value()
+        if not self.cam_mirror.isChecked():
+            if c.mirror_left:  # just switched mirroring off: start from the mirror image
+                c.left_x, c.left_y = -c.right_x, c.right_y
+            else:
+                c.left_x = self.cam_left_x.value()
+                c.left_y = self.cam_left_y.value()
+        c.mirror_left = self.cam_mirror.isChecked()
+        for attr, edit in self.cam_keys.items():
+            setattr(c, attr, edit.key())
+        self.ctl.camera_settings_changed()
+        self._load_camera_controls()
+        self._show_hook_status()
+
+    def _sync_camera_mode(self, *_: Any) -> None:
+        rb = self.cam_mode_buttons.get(self.ctl.camera.mode)
+        if rb is not None:
+            rb.setChecked(True)
+        enabled = self.ctl.settings.camera.enabled
+        for b in self.cam_mode_buttons.values():
+            b.setEnabled(enabled)
+
+    def _offsets_changed_elsewhere(self) -> None:
+        self._load_overlay_controls()
+        self._load_camera_controls()
+
+    # ------------------------------------------------------------------
     # Hotkeys tab
     # ------------------------------------------------------------------
 
@@ -961,8 +1154,7 @@ class EditorWindow(QMainWindow):
         self.hk_enabled.toggled.connect(self._hotkeys_changed)
         form.addRow("", self.hk_enabled)
         self.hk_edits: dict[str, HotkeyEdit] = {}
-        for key, label in (("toggle", "Show / hide crosshair"), ("next_preset", "Next preset"),
-                           ("prev_preset", "Previous preset"), ("editor", "Open this window")):
+        for key, label in HotkeySettings.ACTIONS:
             e = HotkeyEdit()
             e.hotkeyChanged.connect(self._hotkeys_changed)
             self.hk_edits[key] = e
@@ -970,7 +1162,9 @@ class EditorWindow(QMainWindow):
         lay.addWidget(box)
         lay.addWidget(_hint("Click a button, then press the key combination you want. "
                             "Esc cancels, Delete clears. Presets cycle through built-in and "
-                            "your own presets."))
+                            "your own presets. The “Move crosshair” keys line up the "
+                            "third-person aim point (see the Camera tab); in first person "
+                            "they move the whole crosshair."))
         self.hk_status = _hint("")
         lay.addWidget(self.hk_status)
         lay.addStretch(1)
@@ -996,16 +1190,19 @@ class EditorWindow(QMainWindow):
                 setattr(h, key, edit.hotkey())
         self.ctl.hotkeys_changed()
         self._show_hook_status(extra=errors)
+        self._load_camera_controls()  # refresh the hotkey names shown there
 
     def _show_hook_status(self, extra: list[str] | None = None) -> None:
         ok, reason = pynput_status()
         msgs = list(extra or []) + list(self.ctl.hooks.errors)
         if not ok:
-            msgs.insert(0, "Global hotkeys and the dynamic crosshair need the “pynput” package "
+            msgs.insert(0, "Global hotkeys, the dynamic crosshair and following the game's "
+                           "camera keys need the “pynput” package "
                            f"and a supported desktop. Not available here: {reason}")
         text = "<br>".join(f"⚠ {m}" for m in msgs)
         self.hk_status.setText(text)
         self.dyn_status.setText(text)
+        self.cam_status.setText(text)
 
     # ------------------------------------------------------------------
 
