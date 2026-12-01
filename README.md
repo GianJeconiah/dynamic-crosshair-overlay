@@ -126,6 +126,20 @@ shoulder swap). The **Camera** tab fixes this:
    (1 px per press, saved automatically for that camera mode). The other
    shoulder is mirrored for you.
 
+#### Zoom back out after aiming (auto-scroll)
+
+If aiming down sights (holding right-click) zooms the game into first person
+and you have to scroll the wheel to get back to third person, the app can do
+that scroll for you: under **Zoom back out after aiming**, tick **Scroll after
+releasing the right mouse button**. Each time you let go of right-click after
+holding it, it scrolls the wheel down (number of notches and direction are
+adjustable). Quick right-clicks are ignored, and it only fires while the
+active window's title contains `Roblox` (change or clear this in **Only in
+window**). Toggle it with `Ctrl + Alt + Z` or from the tray menu.
+
+This sends real mouse-wheel input to the game. Some games' rules forbid
+macros, so check yours.
+
 If the crosshair ever gets out of step with the game (for example after
 respawning), press `Ctrl + Alt + C` to step through the modes, pick the mode
 in the tray menu, or click it in the Camera tab.
@@ -143,6 +157,7 @@ away the target is, so line it up at the distance you usually fight at.
 | Open the editor | `Ctrl + Alt + O` |
 | Next camera mode | `Ctrl + Alt + C` |
 | Move crosshair 1 px (calibrate) | `Ctrl + Shift + ← → ↑ ↓` |
+| Scroll after aiming on / off | `Ctrl + Alt + Z` |
 
 Change them in the **Hotkeys** tab: click a button and press the new combination.
 
@@ -184,7 +199,8 @@ Settings live in `%APPDATA%\DynamicCrosshairOverlay` (Windows),
   It doesn't touch the game's memory or files. Even so, some competitive games
   or tournaments don't allow crosshair overlays, so check the rules for yours.
   The dynamic mode, camera following and hotkeys only listen for key and mouse
-  button presses; nothing is recorded or sent anywhere.
+  button presses; nothing is recorded or sent anywhere. The only input the app
+  ever sends is the optional scroll after aiming.
 - **The crosshair switched camera mode when the game didn't** (or the other
   way round), e.g. because you typed the key in chat. Press `Ctrl + Alt + C`
   until it matches again.
@@ -200,6 +216,7 @@ crosshair_overlay/
   widgets.py      preview, pixel-art editor, colour/hotkey pickers
   dynamic.py      global hotkeys, input listening, dynamic spread animation
   camera.py       third-person camera modes and their aim-point offsets
+  macros.py       scroll-the-wheel-after-aiming helper
   presets.py      built-in presets
   settings.py     settings and presets saved as JSON
   app.py          app controller, tray icon, entry point

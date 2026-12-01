@@ -1039,6 +1039,54 @@ class EditorWindow(QMainWindow):
                            "person”."))
         lay.addWidget(kbox)
 
+        sbox = QGroupBox("Zoom back out after aiming")
+        sform = QFormLayout(sbox)
+        sform.addRow(_hint("When you let go of the right mouse button after holding it, the "
+                           "mouse wheel is scrolled for you — handy when aiming zooms the game "
+                           "into first person and you scroll to get back to third person."))
+        self.as_enabled = QCheckBox("Scroll after releasing the right mouse button")
+        self.as_enabled.toggled.connect(self._aim_scroll_changed)
+        sform.addRow(self.as_enabled)
+        srow = QWidget()
+        srl = QHBoxLayout(srow)
+        srl.setContentsMargins(0, 0, 0, 0)
+        self.as_notches = QSpinBox()
+        self.as_notches.setRange(1, 30)
+        self.as_notches.valueChanged.connect(self._aim_scroll_changed)
+        self.as_direction = QComboBox()
+        self.as_direction.addItem("down", "down")
+        self.as_direction.addItem("up", "up")
+        self.as_direction.currentIndexChanged.connect(self._aim_scroll_changed)
+        srl.addWidget(self.as_notches)
+        srl.addWidget(QLabel("notch(es)"))
+        srl.addWidget(self.as_direction)
+        srl.addStretch(1)
+        sform.addRow("Scroll", srow)
+        self.as_hold = QSpinBox()
+        self.as_hold.setRange(0, 3000)
+        self.as_hold.setSingleStep(50)
+        self.as_hold.setSuffix(" ms")
+        self.as_hold.setToolTip("Quick right-clicks shorter than this are ignored")
+        self.as_hold.valueChanged.connect(self._aim_scroll_changed)
+        sform.addRow("Only if held for", self.as_hold)
+        self.as_delay = QSpinBox()
+        self.as_delay.setRange(0, 2000)
+        self.as_delay.setSingleStep(10)
+        self.as_delay.setSuffix(" ms")
+        self.as_delay.setToolTip("Raise this if the game ignores the scroll right after aiming")
+        self.as_delay.valueChanged.connect(self._aim_scroll_changed)
+        sform.addRow("Wait after release", self.as_delay)
+        self.as_window = QLineEdit()
+        self.as_window.setPlaceholderText("any window")
+        self.as_window.setToolTip("Only scroll while the active window's title contains this "
+                                  "text, so right-clicking elsewhere doesn't scroll "
+                                  "(Windows only; leave empty for any window)")
+        self.as_window.editingFinished.connect(self._aim_scroll_changed)
+        sform.addRow("Only in window", self.as_window)
+        self.as_hint = _hint("")
+        sform.addRow(self.as_hint)
+        lay.addWidget(sbox)
+
         self.cam_howto = _hint("")
         lay.addWidget(self.cam_howto)
         self.cam_status = _hint("")
@@ -1090,6 +1138,7 @@ class EditorWindow(QMainWindow):
         self.cam_left_x.setEnabled(not c.mirror_left)
         self.cam_left_y.setEnabled(not c.mirror_left)
         self._sync_camera_mode()
+        self._load_aim_scroll_controls()
         h = self.ctl.settings.hotkeys
         arrows = self._nudge_keys_text()
         cycle = pretty_hotkey(h.camera_cycle)
@@ -1107,6 +1156,43 @@ class EditorWindow(QMainWindow):
             "image).</li></ol>"
             "The gap between the centre and where shots land gets smaller the farther away "
             "the target is, so line it up at your usual fighting distance.")
+
+    def _load_aim_scroll_controls(self) -> None:
+        a = self.ctl.settings.aim_scroll
+        widgets = [self.as_enabled, self.as_notches, self.as_direction, self.as_hold,
+                   self.as_delay, self.as_window]
+        blockers = [QSignalBlocker(w) for w in widgets]
+        try:
+            self.as_enabled.setChecked(a.enabled)
+            self.as_notches.setValue(a.notches)
+            self.as_direction.setCurrentIndex(max(0, self.as_direction.findData(a.direction)))
+            self.as_hold.setValue(a.min_hold_ms)
+            self.as_delay.setValue(a.delay_ms)
+            if not self.as_window.hasFocus():
+                self.as_window.setText(a.window_title)
+        finally:
+            for b in blockers:
+                b.unblock()
+        for w in widgets[1:]:
+            w.setEnabled(a.enabled)
+        h = self.ctl.settings.hotkeys
+        key = pretty_hotkey(h.aim_scroll_toggle) if h.enabled else ""
+        self.as_hint.setText("Turn it on or off quickly from the tray menu"
+                             + (f" or with {key}." if key else "."))
+
+    def _aim_scroll_changed(self, *_: Any) -> None:
+        if self._loading:
+            return
+        a = self.ctl.settings.aim_scroll
+        a.enabled = self.as_enabled.isChecked()
+        a.notches = self.as_notches.value()
+        a.direction = self.as_direction.currentData() or "down"
+        a.min_hold_ms = self.as_hold.value()
+        a.delay_ms = self.as_delay.value()
+        a.window_title = self.as_window.text().strip()
+        self.ctl.aim_scroll_settings_changed()
+        self._load_aim_scroll_controls()
+        self._show_hook_status()
 
     def _camera_changed(self, *_: Any) -> None:
         if self._loading:
