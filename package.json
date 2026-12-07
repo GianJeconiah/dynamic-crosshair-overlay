@@ -1,0 +1,9 @@
+{
+  "name": "clash-royale-elixir-counter",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Track your Clash Royale opponent's elixir, hand and card cycle.",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
