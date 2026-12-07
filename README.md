@@ -43,7 +43,7 @@ If you log a card that should still be cycling, or a 9th different card, the app
 
 ## Card costs
 
-Costs are in `cards.js`. They may be out of date after balance changes. To fix a cost, click ✎ on a deck card (saved in your browser) or edit the file. Cards that aren't in the list can be added from the search box.
+Costs are in `cards.js`, checked against the official API in December 2026. They can go out of date after balance changes; the deck fetcher uses the API's current cost for any card it loads. To fix a cost, click ✎ on a deck card (saved in your browser) or edit the file. Cards that aren't in the list can be added from the search box.
 
 Not modeled: elixir from Elixir Collector or Elixir Golem, and special modes with different rules. The rule numbers (elixir rate, start elixir, when 2x/3x starts) are at the top of `app.js`.
 

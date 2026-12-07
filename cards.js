@@ -1,6 +1,7 @@
 // Clash Royale cards: name, elixir cost, type, and short names for search (aka).
-// Costs change with balance updates. If one is wrong, fix it in the app
-// (the ✎ on a deck card, saved in your browser) or edit it here.
+// Checked against the official API (December 2026). Costs change with balance
+// updates: fix one in the app (the ✎ on a deck card) or edit it here. The deck
+// fetcher also uses the API's current cost for any card it loads.
 // Mirror has no fixed cost: it costs the last card played + 1.
 (function (root) {
   const t = (name, cost, aka = []) => ({ name, cost, type: "troop", aka });
@@ -88,6 +89,8 @@
     t("Suspicious Bush", 2, ["bush"]),
     t("Rune Giant", 4),
     t("Berserker", 2),
+    t("Ronin", 5),
+    t("Minion Giant", 4),
 
     // Champions
     c("Golden Knight", 4, ["gk"]),
@@ -101,11 +104,11 @@
 
     // Buildings
     b("Cannon", 3),
-    b("Goblin Hut", 5),
+    b("Goblin Hut", 4),
     b("Mortar", 4),
     b("Inferno Tower", 5, ["it"]),
     b("Bomb Tower", 4),
-    b("Barbarian Hut", 7, ["barb hut"]),
+    b("Barbarian Hut", 6, ["barb hut"]),
     b("Tesla", 4),
     b("Elixir Collector", 6, ["pump", "collector"]),
     b("X-Bow", 6, ["xbow"]),
@@ -133,8 +136,10 @@
     s("Giant Snowball", 2, ["snowball"]),
     s("Royal Delivery", 3),
     s("Graveyard", 5, ["gy"]),
-    s("Void", 3),
+    s("Void", 5),
     s("Goblin Curse", 2),
+    s("Spirit Empress", 6),
+    s("Vines", 3),
   ];
 
   if (typeof module === "object" && module.exports) module.exports = CARDS;
