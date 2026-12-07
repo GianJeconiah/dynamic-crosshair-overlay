@@ -47,6 +47,16 @@ Costs are in `cards.js`. They may be out of date after balance changes. To fix a
 
 Not modeled: elixir from Elixir Collector or Elixir Golem, and special modes with different rules. The rule numbers (elixir rate, start elixir, when 2x/3x starts) are at the top of `app.js`.
 
+## Android app
+
+`android/` holds a small Android app that shows the counter full screen and keeps the screen on. It works offline and needs no permissions. To build the APK yourself (needs the Android SDK, or open `android/` in Android Studio):
+
+```bash
+cd android && ./gradlew assembleRelease
+```
+
+The APK lands in `android/app/build/outputs/apk/release/`. It's signed with a debug key for sideloading, not for the Play Store.
+
 ## Hosting on GitHub Pages
 
 In the repo, open **Settings → Pages**, choose **Deploy from a branch**, then pick your branch and `/ (root)`. The app goes live at `https://<user>.github.io/<repo>/`.
