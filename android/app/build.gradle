@@ -1,0 +1,45 @@
+plugins {
+    id "com.android.application"
+}
+
+// The app is the web app at the repo root, bundled into the APK as assets.
+def webDir = new File(projectDir, "build/generated/web")
+def copyWebAssets = tasks.register("copyWebAssets", Copy) {
+    from(rootProject.projectDir.parentFile) {
+        include "index.html", "style.css", "app.js", "engine.js", "cards.js"
+    }
+    into webDir
+}
+
+android {
+    namespace "com.elixircounter.app"
+    compileSdk 36
+
+    defaultConfig {
+        applicationId "com.elixircounter.app"
+        minSdk 26
+        targetSdk 36
+        versionCode 1
+        versionName "1.0"
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            // Signed with the debug key so the APK can be sideloaded.
+            // For the Play Store, set up a real release key instead.
+            signingConfig signingConfigs.debug
+        }
+    }
+
+    sourceSets {
+        main.assets.srcDirs += [webDir]
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+tasks.named("preBuild") { dependsOn copyWebAssets }

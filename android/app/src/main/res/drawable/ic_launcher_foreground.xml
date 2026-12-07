@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Elixir drop -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#D63CF0"
+        android:pathData="M54,28 C54,28 37,49 37,61 A17,17 0 0,0 71,61 C71,49 54,28 54,28 Z" />
+    <path android:fillColor="#F7B5FF"
+        android:pathData="M46,58 C46,53 49,48 51,45 C50,50 49,55 50,60 C50,63 46,63 46,58 Z" />
+</vector>
