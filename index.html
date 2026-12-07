@@ -52,10 +52,14 @@
 
     <div class="col">
       <section class="card">
-        <h2>Their deck <span class="hint" id="deckCount">0/8</span></h2>
+        <h2>Their deck <span class="hint" id="deckCount">0/8</span>
+          <span class="hint fetched" id="fetchedInfo" hidden><span id="fetchedName"></span>
+            <button id="clearFetched" class="link" title="Clear the fetched deck">×</button></span>
+        </h2>
         <p class="hint">Tap a card each time they play it. New card? Start typing its name.</p>
         <div class="tiles" id="deck"></div>
         <div class="row mt">
+          <button id="fetchBtn">Find their deck</button>
           <button id="newBtn">+ Other card</button>
           <button id="undoBtn">Undo last</button>
         </div>
@@ -86,10 +90,47 @@
   <p class="hint">↑↓ choose · Enter log it · Esc cancel</p>
 </dialog>
 
+<dialog id="fetchDlg">
+  <form id="fetchForm" class="form">
+    <h3>Find their deck</h3>
+    <p class="hint">Type the name and clan shown on the loading screen. The API can't search players by name alone, so the clan is needed. Or enter their player tag.</p>
+    <label>Opponent name <input id="oppName" autocomplete="off" spellcheck="false"></label>
+    <label>Clan name <input id="oppClan" autocomplete="off" spellcheck="false"></label>
+    <div class="or">or</div>
+    <label>Player tag <input id="oppTag" placeholder="#2PYL0Q" autocomplete="off" spellcheck="false"></label>
+    <div class="row">
+      <button type="button" id="openSettings">Settings</button>
+      <button type="button" data-close>Close</button>
+      <button type="submit" id="fetchGo" class="primary">Find deck</button>
+    </div>
+    <p id="fetchStatus" class="statusline" role="status"></p>
+    <ul id="fetchResults" class="picklist"></ul>
+  </form>
+</dialog>
+
+<dialog id="settingsDlg">
+  <form id="settingsForm" class="form">
+    <h3>Deck fetcher settings</h3>
+    <ol class="hint steps">
+      <li>Sign in at <b>developer.clashroyale.com</b> (free) and create an API key.</li>
+      <li>For its allowed IP address, enter the RoyaleAPI proxy's IP, <b>45.79.218.79</b>. Check docs.royaleapi.com/proxy.html in case it has changed.</li>
+      <li>Paste the key here.</li>
+    </ol>
+    <label>API key <input id="apiKey" type="password" autocomplete="off" spellcheck="false"></label>
+    <label>API server <input id="apiBase" autocomplete="off" spellcheck="false"></label>
+    <p class="hint">The key is saved on this device and sent with each search to the API server above. By default that's RoyaleAPI's proxy, which passes requests on to Supercell.</p>
+    <div class="row">
+      <button type="button" data-close>Cancel</button>
+      <button type="submit" class="primary">Save</button>
+    </div>
+  </form>
+</dialog>
+
 <div id="toast" class="toast" role="status"></div>
 
 <script src="cards.js"></script>
 <script src="engine.js"></script>
+<script src="deckfetch.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

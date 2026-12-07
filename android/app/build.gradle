@@ -6,7 +6,7 @@ plugins {
 def webDir = new File(projectDir, "build/generated/web")
 def copyWebAssets = tasks.register("copyWebAssets", Copy) {
     from(rootProject.projectDir.parentFile) {
-        include "index.html", "style.css", "app.js", "engine.js", "cards.js"
+        include "index.html", "style.css", "app.js", "engine.js", "cards.js", "deckfetch.js"
     }
     into webDir
 }
@@ -19,8 +19,8 @@ android {
         applicationId "com.elixircounter.app"
         minSdk 26
         targetSdk 36
-        versionCode 1
-        versionName "1.0"
+        versionCode 2
+        versionName "1.1"
     }
 
     buildTypes {

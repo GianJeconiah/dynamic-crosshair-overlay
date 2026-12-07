@@ -47,9 +47,23 @@ Costs are in `cards.js`. They may be out of date after balance changes. To fix a
 
 Not modeled: elixir from Elixir Collector or Elixir Golem, and special modes with different rules. The rule numbers (elixir rate, start elixir, when 2x/3x starts) are at the top of `app.js`.
 
+## Deck fetcher (Android app)
+
+Looks up the deck your opponent has equipped, so all 8 cards show from the start of the battle.
+
+1. **Get an API key (once).** Sign in at [developer.clashroyale.com](https://developer.clashroyale.com) and create a key. For its allowed IP address, enter the RoyaleAPI proxy's IP, `45.79.218.79`. Check [RoyaleAPI's proxy docs](https://docs.royaleapi.com/proxy.html) in case it has changed. In the app, tap **Find their deck → Settings** and paste the key.
+2. **In a battle,** tap **Find their deck**. Type the opponent's name and clan exactly as the loading screen shows them, or their player tag, then tap **Find deck**. If several players match, pick the right one.
+
+Good to know:
+- **Why the clan is needed:** Supercell's API can't search players by name, only clans. Players without a clan can only be found by tag.
+- **Accuracy:** the API returns the deck the player has selected, which is normally the one they're using. If they play a card that isn't in it, the app warns you. Tap × next to "Their deck" to clear it.
+- **Where your key goes:** it's saved on your device and sent with each search to the API server in Settings (by default RoyaleAPI's proxy, which passes requests on to Supercell).
+- **Browsers:** the fetcher doesn't work in a browser, because the API doesn't allow browser requests. Use the Android app.
+- **Automatic reading:** the app doesn't read names off your screen; you type them.
+
 ## Android app
 
-`android/` holds a small Android app that shows the counter full screen and keeps the screen on. It works offline and needs no permissions. To build the APK yourself (needs the Android SDK, or open `android/` in Android Studio):
+`android/` holds a small Android app that shows the counter full screen and keeps the screen on. It works offline; the internet permission is only used by the deck fetcher. To build the APK yourself (needs the Android SDK, or open `android/` in Android Studio):
 
 ```bash
 cd android && ./gradlew assembleRelease

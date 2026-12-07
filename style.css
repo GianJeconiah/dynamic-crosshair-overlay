@@ -130,6 +130,29 @@ dialog::backdrop { background: #000a; }
 .rc { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: .85rem; flex: none; }
 dialog .hint { margin: 0; text-align: center; }
 
+/* Deck fetcher */
+.fetched { color: var(--ok); }
+button.link { background: transparent; color: var(--muted); padding: 0 6px; font-size: 1rem; }
+.form h3 { margin: 0 0 6px; font-size: 1.05rem; }
+dialog .form .hint { text-align: left; margin: 6px 0 0; }
+.form label { display: block; font-size: .8rem; color: var(--muted); margin: 10px 0 0; }
+.form input {
+  display: block; width: 100%; margin-top: 4px; font: inherit; font-size: 1rem; padding: 9px 11px;
+  border-radius: 10px; border: 1px solid #ffffff22; background: var(--panel-2); color: var(--text); outline: none;
+  user-select: text;
+}
+.form input:focus { border-color: var(--elixir); }
+.form .row { margin-top: 14px; }
+.form .primary:disabled { opacity: .5; }
+.or { text-align: center; color: var(--muted); font-size: .75rem; margin-top: 10px; text-transform: uppercase; letter-spacing: .1em; }
+.steps { padding-left: 18px; line-height: 1.5; }
+.statusline { min-height: 1.2em; font-size: .85rem; color: var(--muted); margin: 10px 0 0; }
+.statusline.err { color: var(--leak); }
+.picklist { list-style: none; margin: 8px 0 0; padding: 0; max-height: 40vh; overflow-y: auto; }
+.picklist li { padding: 8px; border-radius: 8px; cursor: pointer; background: var(--panel-2); margin-bottom: 6px; }
+.picklist li:hover { filter: brightness(1.15); }
+.picklist .deckline { font-size: .75rem; color: var(--muted); margin-top: 3px; }
+
 .toast {
   position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%) translateY(20px);
   background: var(--panel-2); color: var(--text); padding: 10px 16px; border-radius: 12px;

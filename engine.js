@@ -9,10 +9,10 @@
   const HAND_SIZE = 4;
   const DECK_SIZE = 8;
 
-  // Cards seen so far, in the order they were first played.
+  // Known cards: a fetched deck (preset) if any, then cards seen played.
   // A play is { id, cost, ... }; id is null for a card logged as "unknown".
-  function deckFromPlays(plays) {
-    const deck = [];
+  function deckFromPlays(plays, preset = []) {
+    const deck = [...preset];
     for (const p of plays) if (p.id && !deck.includes(p.id)) deck.push(p.id);
     return deck;
   }
@@ -22,10 +22,11 @@
    * sends it to the back of the queue and the front card comes into hand.
    * So after n plays the queue is the last 4 plays (front = next back to hand),
    * padded at the front with never-seen cards while n < 4, and the hand is
-   * every other card of the deck.
+   * every other card of the deck. With a fetched deck and fewer than 4 plays,
+   * "hand" lists more than 4 candidates: some are still in the starting queue.
    */
-  function cycleView(plays) {
-    const deck = deckFromPlays(plays);
+  function cycleView(plays, preset = []) {
+    const deck = deckFromPlays(plays, preset);
     const recent = plays.slice(-HAND_SIZE);
     const queue = new Array(HAND_SIZE - recent.length).fill(null).concat(recent);
     const queued = new Set(recent.map((p) => p.id).filter(Boolean));

@@ -1,6 +1,7 @@
 (() => {
   "use strict";
   const { cycleView, isInCycle, searchCards, DECK_SIZE } = window.Engine;
+  const DeckFetch = window.DeckFetch;
 
   // ---- Game rules (edit here if Supercell changes them) ----
   const RULES = {
@@ -49,10 +50,12 @@
     spent: 0,
     leaked: 0,
     plays: [], // { id, name, type, cost, before, time }
+    fetched: null, // { name, clan, tag, ids } when the deck fetcher found their deck
     last: performance.now(),
   };
 
   const lastPlay = () => S.plays[S.plays.length - 1];
+  const view = () => cycleView(S.plays, S.fetched ? S.fetched.ids : []);
 
   // Current cost of a card. Mirror costs the last played card + 1.
   function costOf(card) {
@@ -82,13 +85,15 @@
   // ---- Actions ----
   function play(card) {
     const cost = costOf(card) ?? 0;
-    const { deck } = cycleView(S.plays);
+    const { deck } = view();
     const warns = [];
     if (isInCycle(S.plays, card.id)) {
       warns.push(`${card.name} should still be in their cycle. Was an earlier play logged wrong?`);
     }
     if (card.id && !deck.includes(card.id) && deck.length >= DECK_SIZE) {
-      warns.push("That's a 9th different card. Check the log for a mistake.");
+      warns.push(S.fetched
+        ? `${card.name} isn't in the fetched deck. They may have switched decks: clear it with × next to "Their deck".`
+        : "That's a 9th different card. Check the log for a mistake.");
     }
     if (cost > S.elixir + 0.25) {
       warns.push(`They had at least ${cost} elixir but the counter showed ${S.elixir.toFixed(1)}, so it was behind.`);
@@ -155,7 +160,7 @@
     if (S.plays.length && !confirm("Clear this match and start a new one?")) return;
     Object.assign(S, {
       elixir: RULES.startElixir, running: false, overtime: false,
-      timeLeft: RULES.regularTime, spent: 0, leaked: 0, plays: [],
+      timeLeft: RULES.regularTime, spent: 0, leaked: 0, plays: [], fetched: null,
     });
     setRate(1);
     renderLists();
@@ -251,7 +256,8 @@
 
   // Rebuilt only when plays or costs change (not every frame, so clicks are never lost).
   function renderLists() {
-    const v = cycleView(S.plays);
+    const v = view();
+    const handUnsure = v.hand.length > 4;
 
     const hand = $("hand");
     hand.replaceChildren();
@@ -265,8 +271,10 @@
     for (let i = 0; i < v.unknownInHand; i++) hand.append(tile({ name: "?", sub: "not seen yet" }));
     $("handHint").textContent = v.exact
       ? "exact"
-      : v.hand.length > 4
-        ? `4 of these ${v.hand.length} (an unknown card was logged)`
+      : handUnsure
+        ? S.plays.length < 4
+          ? `4 of these ${v.hand.length} (exact after their 4th card)`
+          : `4 of these ${v.hand.length} (an unknown card was logged)`
         : `${v.hand.length} of 4 known`;
 
     const queue = $("queue");
@@ -290,7 +298,7 @@
       const card = byId.get(id);
       const inHand = v.hand.includes(id);
       const qi = v.queue.findIndex((p) => p && p.id === id);
-      const where = inHand ? "in hand" : qi === 0 ? "back next" : qi > 0 ? `back in ${qi + 1}` : "";
+      const where = inHand ? (handUnsure ? "in hand?" : "in hand") : qi === 0 ? "back next" : qi > 0 ? `back in ${qi + 1}` : "";
       const t = tile({
         tag: "button", name: card.name, type: card.type, cost: costOf(card) ?? "?",
         key: i + 1, sub: where, cls: inHand ? "" : "cycling",
@@ -303,6 +311,11 @@
       deck.append(t);
     }
     $("deckCount").textContent = `${v.deck.length}/${DECK_SIZE}`;
+    const fi = $("fetchedInfo");
+    fi.hidden = !S.fetched;
+    if (S.fetched) {
+      $("fetchedName").textContent = `fetched: ${S.fetched.name}${S.fetched.clan ? ` (${S.fetched.clan})` : ""}`;
+    }
 
     const log = $("log");
     log.replaceChildren();
@@ -460,11 +473,148 @@
     S.elixir = n;
   };
 
+  // ---- Deck fetcher ----
+  const KEY_API = "crec-api";
+  const apiSettings = { key: "", base: DeckFetch.DEFAULT_BASE, ...store.get(KEY_API, {}) };
+  const fetchDlg = $("fetchDlg");
+  const setDlg = $("settingsDlg");
+
+  // In the Android app, requests go through the app itself (no browser CORS limits).
+  const pendingHttp = new Map();
+  let httpSeq = 0;
+  window.__androidHttpDone = (id, status, body) => {
+    const done = pendingHttp.get(id);
+    if (done) { pendingHttp.delete(id); done({ status, body }); }
+  };
+  async function transport(url, key) {
+    if (window.AndroidHttp) {
+      return new Promise((resolve) => {
+        const id = String(++httpSeq);
+        pendingHttp.set(id, resolve);
+        window.AndroidHttp.get(id, url, key);
+      });
+    }
+    try {
+      const r = await fetch(url, { headers: { Authorization: `Bearer ${key}`, Accept: "application/json" } });
+      return { status: r.status, body: await r.text() };
+    } catch {
+      throw new DeckFetch.FetchError(
+        "The browser blocked the request. Use the Android app for the deck fetcher, or a server that allows browser requests.");
+    }
+  }
+
+  function openFetch() {
+    $("fetchStatus").textContent = apiSettings.key ? "" : "First add your Clash Royale API key: tap Settings.";
+    $("fetchResults").replaceChildren();
+    if (!fetchDlg.open) fetchDlg.showModal();
+    $("oppName").focus();
+  }
+
+  async function runFetch(ev) {
+    ev.preventDefault();
+    const name = $("oppName").value;
+    const clan = $("oppClan").value;
+    const tag = $("oppTag").value;
+    const status = $("fetchStatus");
+    const out = $("fetchResults");
+    out.replaceChildren();
+    status.classList.remove("err");
+    status.textContent = "Searching…";
+    $("fetchGo").disabled = true;
+    try {
+      const get = DeckFetch.makeClient({ base: apiSettings.base, key: apiSettings.key, transport });
+      const players = tag.trim()
+        ? await DeckFetch.findByTag(get, tag)
+        : await DeckFetch.findByName(get, name, clan);
+      const withDeck = players.filter((p) => p.deck.length);
+      if (!withDeck.length) {
+        status.textContent = "Found the player, but the API didn't return a deck for them.";
+        return;
+      }
+      if (withDeck.length === 1) {
+        useDeck(withDeck[0]);
+        return;
+      }
+      status.textContent = `${withDeck.length} players match. Pick the one you're playing:`;
+      for (const p of withDeck) {
+        const li = el("li", null,
+          `<b>${esc(p.name)}</b> <span class="hint">${esc(p.tag)}${p.clan ? ` · ${esc(p.clan)}` : ""}${p.trophies != null ? ` · ${p.trophies} trophies` : ""}</span>` +
+          `<div class="deckline">${p.deck.map((c) => esc(c.name)).join(" · ")}</div>`);
+        li.onclick = () => useDeck(p);
+        out.append(li);
+      }
+    } catch (e) {
+      status.classList.add("err");
+      status.textContent = e instanceof DeckFetch.FetchError ? e.message : `Something went wrong: ${e.message}`;
+    } finally {
+      $("fetchGo").disabled = false;
+    }
+  }
+
+  // Map the API's card names onto the app's cards; unknown ones are added as custom cards.
+  const normCard = (s) => String(s).toLowerCase().replace(/[^a-z0-9]/g, "");
+  function cardIdFor(apiCard) {
+    const found = CARDS.find((c) => normCard(c.name) === normCard(apiCard.name));
+    if (found) {
+      // The API knows the current cost; use it if it differs from the built-in list.
+      if (apiCard.cost != null && found.id !== "mirror" && apiCard.cost !== costOf(found)) {
+        costOverrides[found.id] = apiCard.cost;
+        store.set(KEY_COSTS, costOverrides);
+      }
+      return found.id;
+    }
+    const id = "custom-" + slug(apiCard.name);
+    if (!byId.has(id)) {
+      customCards.push({ id, name: apiCard.name, cost: apiCard.cost, type: "troop" });
+      store.set(KEY_CUSTOM, customCards);
+      loadCards();
+    }
+    return id;
+  }
+
+  function useDeck(p) {
+    const ids = p.deck.map(cardIdFor);
+    S.fetched = { name: p.name, clan: p.clan, tag: p.tag, ids };
+    fetchDlg.close();
+    const missingCost = ids.map((id) => byId.get(id)).filter((c) => costOf(c) == null && c.id !== "mirror");
+    toast(missingCost.length
+      ? `Deck loaded. Set the cost of ${missingCost.map((c) => c.name).join(", ")} with ✎.`
+      : `Loaded ${p.name}'s deck.`, missingCost.length > 0);
+    renderLists();
+  }
+
+  function clearFetched() {
+    S.fetched = null;
+    renderLists();
+  }
+
+  function openSettings() {
+    $("apiKey").value = apiSettings.key;
+    $("apiBase").value = apiSettings.base;
+    if (!setDlg.open) setDlg.showModal();
+  }
+  function saveSettings(ev) {
+    ev.preventDefault();
+    apiSettings.key = $("apiKey").value.trim();
+    apiSettings.base = $("apiBase").value.trim() || DeckFetch.DEFAULT_BASE;
+    store.set(KEY_API, apiSettings);
+    setDlg.close();
+    toast("Saved.");
+  }
+
+  $("fetchBtn").onclick = openFetch;
+  $("fetchForm").onsubmit = runFetch;
+  $("openSettings").onclick = openSettings;
+  $("settingsForm").onsubmit = saveSettings;
+  $("clearFetched").onclick = clearFetched;
+  for (const d of [fetchDlg, setDlg]) d.addEventListener("click", (ev) => { if (ev.target === d) d.close(); });
+  for (const b of document.querySelectorAll("[data-close]")) b.onclick = () => b.closest("dialog").close();
+
   document.addEventListener("keydown", (ev) => {
-    if (dlg.open || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    if (document.querySelector("dialog[open]") || ev.ctrlKey || ev.metaKey || ev.altKey) return;
     const k = ev.key;
     if (k >= "1" && k <= "8") {
-      const id = cycleView(S.plays).deck[Number(k) - 1];
+      const id = view().deck[Number(k) - 1];
       if (id) play(byId.get(id));
       else openPicker();
     } else if (/^[a-z]$/i.test(k)) {
