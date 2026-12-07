@@ -1,2 +1,0 @@
-PySide6-Essentials>=6.5
-pynput>=1.7.6
